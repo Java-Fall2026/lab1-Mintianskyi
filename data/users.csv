@@ -1,0 +1,7 @@
+email,fullName,department
+ivan.petrenko@corp.ua,іван петренко,Engineering
+olena.koval@corp.ua,Олена Коваленко,HR
+,Порожній Email,IT
+bad.user@corp.ua,   ,Finance
+malformed_line_without_columns
+taras.shevchenko@corp.ua,тарас шевченко,Support
