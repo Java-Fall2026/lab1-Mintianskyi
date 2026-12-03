@@ -1,0 +1,60 @@
+- techCode: "SR-01"
+  name: "Олександр Мельник"
+  skillLevel: 5
+  createdAt: "2026-11-01T09:00:00Z"
+- techCode: "SR-02"
+  name: "Дмитро Ткаченко"
+  skillLevel: 4
+  createdAt: "2026-11-01T09:10:00Z"
+- techCode: "TECH-01"
+  name: "Богдан Коваль"
+  skillLevel: 2
+  createdAt: "2026-11-01T09:20:00Z"
+- techCode: "TECH-02"
+  name: "Віктор Савченко"
+  skillLevel: 3
+  createdAt: "2026-11-01T09:30:00Z"
+- techCode: "TECH-03"
+  name: "Андрій Бондар"
+  skillLevel: 4
+  createdAt: "2026-11-01T10:00:00Z"
+- techCode: "TECH-04"
+  name: "Юрій Коваленко"
+  skillLevel: 1
+  createdAt: "2026-11-01T10:20:00Z"
+- techCode: "TECH-05"
+  name: "Назар Шевченко"
+  skillLevel: 3
+  createdAt: "2026-11-01T11:00:00Z"
+- techCode: "TECH-06"
+  name: "Роман Мороз"
+  skillLevel: 2
+  createdAt: "2026-11-01T11:30:00Z"
+- techCode: "TECH-07"
+  name: "Павло Павленко"
+  skillLevel: 4
+  createdAt: "2026-11-01T12:00:00Z"
+- techCode: "TECH-08"
+  name: "Сергій Литвин"
+  skillLevel: 5
+  createdAt: "2026-11-01T12:30:00Z"
+- techCode: "TECH-09"
+  name: "Євген Кравченко"
+  skillLevel: 3
+  createdAt: "2026-11-01T13:00:00Z"
+- techCode: "SR-03"
+  name: "Слабкий Сеньйор"
+  skillLevel: 2
+  createdAt: "2026-11-01T14:00:00Z"
+- techCode: "TECH-10"
+  name: "Завищений Рівень"
+  skillLevel: 9
+  createdAt: "2026-11-01T14:10:00Z"
+- techCode: ""
+  name: "Порожній Код"
+  skillLevel: 3
+  createdAt: "2026-11-01T14:20:00Z"
+- techCode: "TECH-01"
+  name: "Дублікат Коду"
+  skillLevel: 2
+  createdAt: "2026-11-01T15:00:00Z"
