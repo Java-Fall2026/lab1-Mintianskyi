@@ -2,19 +2,23 @@ package ua.itsupport;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import ua.itsupport.io.UserCsvLoader;
-import ua.itsupport.model.ITTicket;
 import ua.itsupport.model.ITUser;
 import ua.itsupport.model.Technician;
-import ua.itsupport.model.WorkLog;
-import ua.itsupport.repository.DuplicateIdentityException;
-import ua.itsupport.repository.GenericRepository;
+import ua.itsupport.repository.ITUserRepository;
+import ua.itsupport.repository.SortOrder;
+import ua.itsupport.repository.TechnicianRepository;
 
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Path;
-import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.stream.Stream;
 
 public class Main {
 
@@ -22,91 +26,67 @@ public class Main {
 
     public static void main(String[] args) {
         System.setOut(new PrintStream(System.out, true, StandardCharsets.UTF_8));
-        UserCsvLoader loader = new UserCsvLoader();
 
-        System.out.println("=== 1. Читання CSV-файлу з користувачами ===");
-        Path validPath = Path.of("data", "users.csv");
-        List<ITUser> users = loader.loadFromFile(validPath);
-        System.out.println("Успішно завантажені користувачі (" + users.size() + "):");
-        users.forEach(u -> System.out.println(" - " + u));
-        System.out.println();
+        ITUserRepository userRepo = new ITUserRepository();
+        userRepo.addAll(List.of(
+                ITUser.of("ivan@corp.ua", "Іван Петренко", "Engineering"),
+                ITUser.of("olena@corp.ua", "Олена Коваленко", "Engineering"),
+                ITUser.of("taras@corp.ua", "Тарас Шевченко", "Support"),
+                ITUser.of("anna@corp.ua", "Анна Бондар", "HR")
+        ));
 
-        System.out.println("=== 2. Спроба прочитати відсутній файл ===");
-        Path missingPath = Path.of("data", "non_existent_file.csv");
-        List<ITUser> emptyList = loader.loadFromFile(missingPath);
-        System.out.println("Програма продовжила роботу. Завантажено записів: " + emptyList.size() + "\n");
+        TechnicianRepository techRepo = new TechnicianRepository();
+        techRepo.addAll(List.of(
+                new Technician("TECH-03", "Олександр Мельник", 5),
+                new Technician("TECH-01", "Богдан Коваль", 2),
+                new Technician("TECH-04", "Дмитро Ткаченко", 5),
+                new Technician("TECH-02", "Віктор Савченко", 3)
+        ));
 
-        System.out.println("=== 3. Некоректне значення в сеттері змінюваного класу ===");
-        Technician technician = new Technician("TECH-01", "Олександр Мельник", 4);
+        List<Technician> naturalSortedTechs = new ArrayList<>(techRepo.findAll());
+        Collections.sort(naturalSortedTechs);
+        System.out.println("Природний порядок техніків: " + naturalSortedTechs);
+
+        System.out.println("Техніки (skill DESC, name ASC): " + techRepo.sortBySkillDescThenName());
+        System.out.println("Користувачі (dept ASC, name DESC): " + userRepo.sortByDepartmentAndNameDesc());
+
+        System.out.println("ID ASC: " + userRepo.findAllSortedByIdentity(SortOrder.ASC));
+        System.out.println("ID DESC: " + userRepo.findAllSortedByIdentity(SortOrder.DESC));
+
+        Set<Technician> skillTreeSet = new TreeSet<>(Comparator.comparingInt(Technician::getSkillLevel));
+        skillTreeSet.add(new Technician("T-10", "Перший з рівнем 4", 4));
+        skillTreeSet.add(new Technician("T-20", "Другий з рівнем 4", 4));
+        System.out.println("TreeSet з компаратором по skillLevel (розмір = " + skillTreeSet.size() + "): " + skillTreeSet);
+
+        System.out.println("Пошук за фрагментом імені 'енк': " + userRepo.findByNameFragment("енк"));
+        System.out.println("Пошук за довжиною імені [10..15]: " + userRepo.findByNameLengthRange(10, 15));
+        System.out.println("Пошук за відділом і доменом: " + userRepo.findByDepartmentAndDomain("Engineering", "@corp.ua"));
+        System.out.println("Пошук техніків за рівнем [2..4]: " + techRepo.findBySkillRange(2, 4));
+        System.out.println("Пошук техніків за рівнем >= 3 і кодом 'TECH-': " + techRepo.findByMinSkillAndCodePrefix(3, "TECH-"));
+        System.out.println("Пошук техніків за префіксом імені з лімітом 1: " + techRepo.findByNamePrefix("О", 1));
+
+        Optional<ITUser> missingUser = userRepo.findFirstByDepartment("Finance");
+        String missingLabel = missingUser
+                .map(ITUser::getEmail)
+                .orElse("Користувача у відділі Finance не знайдено");
+        System.out.println("Результат відсутнього пошуку: " + missingLabel);
+
+        Map<String, List<ITUser>> groupedUsers = userRepo.groupByDepartment();
+        Map<String, Long> countByDept = userRepo.countByDepartment();
+        int totalSkill = techRepo.totalSkillLevel();
+        System.out.println("Групування за відділами: " + groupedUsers);
+        System.out.println("Кількість по відділах: " + countByDept);
+        System.out.println("Сумарний skillLevel техніків: " + totalSkill);
+
+        Stream<ITUser> userStream = userRepo.stream();
+        long firstPassCount = userStream.count();
+        System.out.println("Перший прохід по стріму: " + firstPassCount);
         try {
-            System.out.println("Спроба встановити некоректний рівень навичок техніка...");
-            technician.setSkillLevel(99);
-        } catch (IllegalArgumentException e) {
-            log.warn("Validation failed during technician update: {}", e.getMessage());
-            System.out.println("Помилку перехоплено: " + e.getMessage() + "\n");
-        }
-
-        System.out.println("=== 4. Перевірка логування всіх трьох рівнів ===");
-        log.info("Demonstration info log: application finished all scenarios");
-        log.warn("Demonstration warning log: sample warning message");
-        log.error("Demonstration error log: simulated non-fatal error state");
-
-        System.out.println("\n=== Лабораторна робота №4. Generics та Collections ===");
-        GenericRepository<ITUser> usersRepo = new GenericRepository<>(
-                "ITUsers",
-                u -> u.toString().split(",")[0]
-        );
-        GenericRepository<Technician> techsRepo = new GenericRepository<>(
-                "Technicians",
-                t -> t.toString().split(",")[0]
-        );
-        GenericRepository<ITTicket> ticketsRepo = new GenericRepository<>(
-                "Tickets",
-                ITTicket::getTicketId
-        );
-        GenericRepository<WorkLog> workLogsRepo = new GenericRepository<>(
-                "WorkLogs",
-                wl -> wl.getTicket().getTicketId() + ":" + wl.getTechnician().hashCode() + ":" + wl.getLogDate()
-        );
-
-        ITUser u1 = ITUser.of("ivan@corp.ua", "Іван Петренко", "Engineering");
-        ITUser u2 = ITUser.of("olena@corp.ua", "Олена Коваленко", "HR");
-        usersRepo.add(u1);
-        usersRepo.addAll(List.of(u2));
-
-        Technician t1 = new Technician("TECH-01", "Олександр Мельник", 4);
-        techsRepo.add(t1);
-
-        LocalDate created = LocalDate.of(2026, 12, 1);
-        ITTicket ticket1 = new ITTicket("TCK-101", u1, "HIGH", "Не працює VPN", created, null, "OPEN");
-        ticketsRepo.add(ticket1);
-
-        WorkLog log1 = WorkLog.of(ticket1, t1, LocalDate.of(2026, 12, 2), 2.5);
-        workLogsRepo.add(log1);
-
-        try {
-            ticketsRepo.add(new ITTicket("TCK-101", u2, "LOW", "Дублікат заявки", created, null, "OPEN"));
-        } catch (DuplicateIdentityException e) {
-            System.out.println("Отримано виключення при дублікаті заявки: " + e.getMessage());
-        }
-
-        boolean inserted = ticketsRepo.addIfAbsent(ticket1);
-        System.out.println("addIfAbsent для наявної заявки додав: " + inserted);
-
-        System.out.println("Знайдено заявку TCK-101: " + ticketsRepo.findByIdentity("TCK-101").isPresent());
-        System.out.println("Кількість записів у репозиторії WorkLogs: " + workLogsRepo.size());
-        System.out.println("Видалено техніка: " + techsRepo.removeByIdentity(t1.toString().split(",")[0]));
-
-        try {
-            ticketsRepo.findAll().clear();
-        } catch (UnsupportedOperationException e) {
-            System.out.println("Список findAll() захищено від змін, розмір Tickets: " + ticketsRepo.size());
-        }
-
-        try {
-            ticketsRepo.add(null);
-        } catch (IllegalArgumentException e) {
-            System.out.println("Null відхилено: " + e.getMessage());
+            long secondPassCount = userStream.count();
+            System.out.println("Другий прохід: " + secondPassCount);
+        } catch (IllegalStateException ex) {
+            log.error("Attempted to reuse an already consumed stream: {}", ex.getMessage());
+            System.out.println("Повторне використання стріму перехоплено: " + ex.getMessage());
         }
     }
 }

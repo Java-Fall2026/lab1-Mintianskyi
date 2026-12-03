@@ -3,9 +3,10 @@ package ua.itsupport.model;
 import ua.common.BaseEntity;
 import ua.itsupport.util.ITSupportUtils;
 
+import java.util.Comparator;
 import java.util.Objects;
 
-public class ITUser extends BaseEntity {
+public class ITUser extends BaseEntity implements Comparable<ITUser> {
 
     private final String email;
     private final String fullName;
@@ -32,6 +33,14 @@ public class ITUser extends BaseEntity {
 
     public String getDepartment() {
         return department;
+    }
+
+    @Override
+    public int compareTo(ITUser other) {
+        Objects.requireNonNull(other, "ITUser must not be null");
+        return Comparator.comparing(ITUser::getEmail, Comparator.nullsLast(String::compareTo))
+                .thenComparing(ITUser::getFullName, Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER))
+                .compare(this, other);
     }
 
     @Override

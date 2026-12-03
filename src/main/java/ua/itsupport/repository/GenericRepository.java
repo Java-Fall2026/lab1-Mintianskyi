@@ -2,111 +2,137 @@ package ua.itsupport.repository;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import ua.itsupport.util.ITSupportUtils;
 
-import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Stream;
 
 public class GenericRepository<T> {
 
     private static final Logger log = LoggerFactory.getLogger(GenericRepository.class);
 
     private final String name;
-    private final IdentityExtractor<T> extractor;
+    private final IdentityExtractor<T> identityExtractor;
     private final Map<String, T> items = new LinkedHashMap<>();
 
-    public GenericRepository(String name, IdentityExtractor<T> extractor) {
-        if (name == null || name.isBlank()) {
-            throw new IllegalArgumentException("Repository name must not be blank");
-        }
-        if (extractor == null) {
-            throw new IllegalArgumentException("Identity extractor must not be null");
-        }
-        this.name = name;
-        this.extractor = extractor;
+    public GenericRepository(String name, IdentityExtractor<T> identityExtractor) {
+        this.name = ITSupportUtils.cleanNotBlank(name, "Repository name");
+        this.identityExtractor = ITSupportUtils.checkNotNull(identityExtractor, "Identity extractor");
     }
 
-    private String identityOf(T item) {
-        if (item == null) {
-            IllegalArgumentException error = new IllegalArgumentException("Item must not be null");
-            log.error("Cannot add item to repository '{}': {}", name, error.getMessage());
-            throw error;
-        }
-        final String identity;
-        try {
-            identity = extractor.identityOf(item);
-        } catch (RuntimeException error) {
-            log.error("Failed to extract identity in repository '{}'", name, error);
-            throw error;
-        }
-        if (identity == null || identity.isBlank()) {
-            IllegalArgumentException error = new IllegalArgumentException("Item identity must not be blank");
-            log.error("Cannot add item to repository '{}': {}", name, error.getMessage());
-            throw error;
-        }
-        return identity;
+    public String getName() {
+        return name;
     }
 
     public void add(T item) {
-        String identity = identityOf(item);
-        if (items.containsKey(identity)) {
-            log.warn("Duplicate identity '{}' rejected in repository '{}'", identity, name);
-            throw new DuplicateIdentityException(name, identity);
+        T validItem = ITSupportUtils.checkNotNull(item, "Item");
+        String id = extractValidIdentity(validItem);
+        if (items.containsKey(id)) {
+            log.error("Duplicate identity '{}' in repository '{}'", id, name);
+            throw new DuplicateIdentityException(name, id);
         }
-        items.put(identity, item);
-        log.info("Added identity '{}' to repository '{}'", identity, name);
+        items.put(id, validItem);
+        log.info("Added identity '{}' to repository '{}'", id, name);
     }
 
     public boolean addIfAbsent(T item) {
-        String identity = identityOf(item);
-        if (items.containsKey(identity)) {
-            log.warn("Duplicate identity '{}' ignored in repository '{}'", identity, name);
+        T validItem = ITSupportUtils.checkNotNull(item, "Item");
+        String id = extractValidIdentity(validItem);
+        if (items.containsKey(id)) {
+            log.warn("Duplicate identity '{}' ignored in repository '{}'", id, name);
             return false;
         }
-        items.put(identity, item);
-        log.info("Added identity '{}' to repository '{}'", identity, name);
+        items.put(id, validItem);
+        log.info("Added identity '{}' to repository '{}' via addIfAbsent", id, name);
         return true;
     }
 
-    public void addAll(Collection<? extends T> values) {
-        if (values == null) {
-            IllegalArgumentException error = new IllegalArgumentException("Items collection must not be null");
-            log.error("Cannot add collection to repository '{}': {}", name, error.getMessage());
-            throw error;
+    public int addAll(Collection<? extends T> batch) {
+        Collection<? extends T> validBatch = ITSupportUtils.checkNotNull(batch, "Batch collection");
+        int addedCount = 0;
+        for (T element : validBatch) {
+            if (addIfAbsent(element)) {
+                addedCount++;
+            }
         }
-        for (T value : values) {
-            add(value);
-        }
-    }
-
-    public boolean removeByIdentity(String identity) {
-        T removed = items.remove(identity);
-        if (removed == null) {
-            log.warn("Identity '{}' not found for removal in repository '{}'", identity, name);
-            return false;
-        }
-        log.info("Removed identity '{}' from repository '{}'", identity, name);
-        return true;
+        log.info("Batch add completed in repository '{}': {} added out of {}", name, addedCount, validBatch.size());
+        return addedCount;
     }
 
     public Optional<T> findByIdentity(String identity) {
-        T found = items.get(identity);
-        if (found == null) {
-            log.warn("Identity '{}' not found in repository '{}'", identity, name);
-        } else {
-            log.info("Found identity '{}' in repository '{}'", identity, name);
+        if (identity == null || identity.isBlank()) {
+            log.warn("Search skipped in repository '{}': blank or null identity", name);
+            return Optional.empty();
         }
-        return Optional.ofNullable(found);
+        T found = items.get(identity.trim());
+        if (found != null) {
+            log.info("Found identity '{}' in repository '{}'", identity.trim(), name);
+            return Optional.of(found);
+        }
+        log.warn("Identity '{}' not found in repository '{}'", identity.trim(), name);
+        return Optional.empty();
+    }
+
+    public boolean removeByIdentity(String identity) {
+        if (identity == null || identity.isBlank()) {
+            log.warn("Remove skipped in repository '{}': blank or null identity", name);
+            return false;
+        }
+        T removed = items.remove(identity.trim());
+        if (removed != null) {
+            log.info("Removed identity '{}' from repository '{}'", identity.trim(), name);
+            return true;
+        }
+        log.warn("Remove failed in repository '{}': identity '{}' not found", name, identity.trim());
+        return false;
     }
 
     public List<T> findAll() {
-        return List.copyOf(new ArrayList<>(items.values()));
+        return List.copyOf(items.values());
+    }
+
+    public Stream<T> stream() {
+        return items.values().stream();
+    }
+
+    public List<T> findAllSorted(Comparator<T> comparator) {
+        Comparator<T> validComparator = ITSupportUtils.checkNotNull(comparator, "Comparator");
+        List<T> sorted = items.values().stream()
+                .sorted(validComparator)
+                .toList();
+        log.info("Sorted repository '{}' using custom comparator: returned {} items", name, sorted.size());
+        return sorted;
+    }
+
+    public List<T> findAllSortedByIdentity(SortOrder order) {
+        SortOrder validOrder = ITSupportUtils.checkNotNull(order, "Sort order");
+        var keyComparator = Map.Entry.<String, T>comparingByKey();
+        if (validOrder == SortOrder.DESC) {
+            keyComparator = keyComparator.reversed();
+        }
+        List<T> sorted = items.entrySet().stream()
+                .sorted(keyComparator)
+                .map(Map.Entry::getValue)
+                .toList();
+        log.info("Sorted repository '{}' by identity ({}): returned {} items", name, validOrder, sorted.size());
+        return sorted;
     }
 
     public int size() {
         return items.size();
+    }
+
+    protected Map<String, T> snapshotMap() {
+        return Map.copyOf(items);
+    }
+
+    private String extractValidIdentity(T item) {
+        String rawId = identityExtractor.identityOf(item);
+        return ITSupportUtils.cleanNotBlank(rawId, "Extracted identity");
     }
 }
